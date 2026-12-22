@@ -2,7 +2,7 @@
 
 namespace muninn_vault_lint
 
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.1.1"
 
 /// Parsed command-line options.
 pub struct Cli {

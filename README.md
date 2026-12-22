@@ -16,6 +16,7 @@ Obsidian-style wikilink parsing and mirrors Muninn's vault resolution rules.
 - **Duplicate titles** — notes sharing a case-insensitive file-stem title, with the deterministic
   path order Muninn uses for resolution.
 - **Skipped files** — unreadable or non-UTF-8 Markdown files are counted, not silently dropped.
+- **Attachments and boards** — existing non-Markdown targets (`![[pic.png]]`, `![[doc.pdf]]`, `![[Plan.excalidraw]]`) resolve through Muninn’s attachment path rules and are not reported as broken links; missing or escaping (`..`) targets still are.
 - **Muninn-compatible `--list-links`** — sorted, deduplicated `referrer -> target` lines, with
   `missing:<target>` for unresolved links, matching `muninn --list-links` output byte-for-byte.
 
@@ -27,12 +28,12 @@ Scanning matches Muninn's vault walk: `.md` files with ASCII case-insensitive ex
 Download the pinned release asset and verify its checksum:
 
 ```sh
-ver=0.1.0
+ver=0.1.1
 curl -fsSLO "https://github.com/raythurman2386/muninn-vault-lint/releases/download/v${ver}/muninn-vault-lint-${ver}-linux-x86_64"
 curl -fsSLO "https://github.com/raythurman2386/muninn-vault-lint/releases/download/v${ver}/SHA256SUMS.txt"
 sha256sum -c SHA256SUMS.txt
 chmod +x "muninn-vault-lint-${ver}-linux-x86_64"
-./muninn-vault-lint-0.1.0-linux-x86_64 --help
+./muninn-vault-lint-0.1.1-linux-x86_64 --help
 ```
 
 The binary requires Linux x86-64 (x86-64-v3) and glibc 2.34+. macOS arm64 and Windows
@@ -88,7 +89,7 @@ muninn-vault-lint --no-fragments <vault>
 | `--json` | Print the lint report as pretty-printed JSON with a trailing newline. Cannot combine with `--list-links`. |
 | `--no-fragments` | Skip heading and block-reference validation; broken links and duplicate titles are still reported. |
 | `-h`, `--help` | Print usage and exit 0. |
-| `-V`, `--version` | Print `muninn-vault-lint 0.1.0` and exit 0. |
+| `-V`, `--version` | Print `muninn-vault-lint 0.1.1` and exit 0. |
 
 Exit codes:
 
@@ -215,12 +216,12 @@ blood test .
 blood lint muninn-vault-lint   # package-only findings
 ```
 
-The suite has 14 tests:
+The suite has 15 tests:
 
 - `vault_tests.blood` — target normalisation, line counting, in-memory `MemFs` vault fixture
-  covering broken links/fragments/duplicates/skipped files, `--no-fragments`, clean vault,
-  hidden-folder and depth-12 scan rules, `--list-links`, deterministic human output, JSON
-  round-trip.
+  covering broken links/fragments/duplicates/skipped files, attachment/board resolution, `--no-fragments`,
+  clean vault, hidden-folder and depth-12 scan rules, `--list-links`, deterministic human output,
+  JSON round-trip.
 - `cli_tests.blood` — argument parsing (`--json`, `--no-fragments`, `--list-links`, `--`, unknown
   option, extra path), usage text and version.
 - `property_tests.blood` — `verify.property` shrinking properties for `normalise_target`

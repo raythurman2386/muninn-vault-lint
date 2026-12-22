@@ -36,7 +36,7 @@ test "parse_args supports -- and reports usage errors" {
 }
 
 test "usage and version strings are complete" {
-    assert VERSION == "0.1.0"
+    assert VERSION == "0.1.1"
     let usage = usage_text()
     assert usage.contains("muninn-vault-lint")
     assert usage.contains("--list-links")

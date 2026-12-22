@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Existing attachment and board embeds (`![[pic.png]]`, `![[doc.pdf]]`, `![[Plan.excalidraw]]`) now resolve with Muninn’s attachment-path rules (note folder, vault root, every visible folder by relative or bare filename) and are no longer reported as broken wikilinks.
+- Rejects absolute and dot-segment (`..`) target paths and only accepts existing regular files.
+- Added regression coverage (15 tests total).
+
 ## 0.1.0
 
 Initial release.

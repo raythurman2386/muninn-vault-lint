@@ -79,6 +79,45 @@ test "lint_vault reports broken links fragments duplicates and skipped files" {
     }
 }
 
+test "existing attachments and boards are not broken links" {
+    assert is_attachment_target("pic.png")
+    assert is_attachment_target("assets/pic.png")
+    assert is_attachment_target("Plan.excalidraw")
+    assert !is_attachment_target("Note.md")
+    assert !is_attachment_target("Note.MD")
+    assert !is_attachment_target(".hidden")
+    assert !is_attachment_target("trailing.")
+    assert !is_attachment_target("plain")
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/att/Projects")?
+        std.sys.Fs.make_dir_all("/att/assets")?
+        std.sys.Fs.make_dir_all("/att/Boards")?
+        std.sys.write_text(
+            "/att/Projects/Home.md",
+            "![[local.pdf]]\n[[sheet.png]]\n![[assets/chart.jpg]]\n![[Plan.excalidraw]]\n![[missing.pdf]]\n![[../escape.pdf]]\n",
+        )?
+        std.sys.write_text("/att/Projects/local.pdf", "pdf")?
+        std.sys.write_text("/att/assets/sheet.png", "png")?
+        std.sys.write_text("/att/assets/chart.jpg", "jpg")?
+        std.sys.write_text("/att/Boards/Plan.excalidraw", "{}")?
+        std.sys.write_text("/att/escape.pdf", "escape")?
+        let report = lint_vault("/att", Options {})?
+        assert report.notes == 1
+        assert report.links == 6
+        assert report.skipped == 0
+        assert report.broken_links.len() == 2
+        assert report.broken_links[0].target == "missing.pdf"
+        assert report.broken_links[0].line == 5
+        assert report.broken_links[1].target == "../escape.pdf"
+        assert report.broken_links[1].line == 6
+        assert report.broken_fragments.len() == 0
+        assert report.duplicates.len() == 0
+        let lines = list_links("/att")?
+        assert lines.len() == 6
+        assert lines[0] == "Projects/Home.md -> missing:../escape.pdf"
+    }
+}
+
 test "no-fragments skips heading and block validation" {
     provide { std.sys.MemFs } {
         setup_fixture()?
