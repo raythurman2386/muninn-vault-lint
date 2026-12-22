@@ -1,0 +1,178 @@
+//! Vault scanning, resolution, fragment checks, duplicates, JSON and list-links tests.
+
+namespace muninn_vault_lint
+
+priv fn setup_fixture() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/vault/sub")?
+    std.sys.Fs.make_dir_all("/vault/other")?
+    std.sys.Fs.make_dir_all("/vault/.hidden")?
+    std.sys.write_text(
+        "/vault/Home.md",
+        "# Home\n[[Target]] [[Target#Present]] [[Target#missing-heading]] [[Target#^ok-id]] [[Target#^no-such]] [[Missing]] [[wrong/Deep]] [[#Home]] [[#Nope]] [[sub/Deep]] [[Deep]] [[Dup]]\n",
+    )?
+    std.sys.write_text("/vault/Target.md", "# Present\n\nBody ^ok-id\n")?
+    std.sys.write_text("/vault/sub/Deep.md", "# Deep\n[[home]]\n")?
+    std.sys.write_text("/vault/sub/Dup.md", "# Dup\n")?
+    std.sys.write_text("/vault/other/Dup.md", "# Other Dup\n")?
+    std.sys.write_text("/vault/Case.MD", "# Case\n[[HOME]]\n")?
+    std.sys.write_text("/vault/.hidden/Secret.md", "[[HiddenMissing]]\n")?
+    let bad: Vec<u8> = [255u8, 254u8]
+    std.sys.Fs.write("/vault/Bad.md", bad)?
+}
+
+priv fn expect_blank(source: str) -> bool {
+    source.len() == 0 || source.trim().len() == 0
+}
+
+test "normalise_target mirrors vault target rules" {
+    assert normalise_target("  ./sub/Note.md#Head ") == "sub/Note"
+    assert normalise_target("\\dir\\note.MD") == "dir/note"
+    assert normalise_target("///") == ""
+    assert normalise_target("/") == ""
+    assert normalise_target("folder/") == "folder"
+    assert normalise_target("a.md.md") == "a.md"
+    assert normalise_target("#only") == ""
+    assert normalise_target("  plain  ") == "plain"
+    assert normalise_target("a/../b") == "a/../b"
+    assert expect_blank("")
+}
+
+test "line_of counts 1-based lines across offsets" {
+    let src = "a\nb\n"
+    assert line_of(src, 0) == 1
+    assert line_of(src, 1) == 1
+    assert line_of(src, 2) == 2
+    assert line_of(src, 4) == 3
+    assert line_of(src, 99) == 3
+    assert line_of("", 0) == 1
+}
+
+test "lint_vault reports broken links fragments duplicates and skipped files" {
+    provide { std.sys.MemFs } {
+        setup_fixture()?
+        let report = lint_vault("/vault", Options {})?
+        assert report.notes == 6
+        assert report.links == 14
+        assert report.skipped == 1
+        assert !report.ok
+        assert report.broken_links.len() == 2
+        assert report.broken_links[0].from == "Home.md"
+        assert report.broken_links[0].target == "Missing"
+        assert report.broken_links[0].line == 2
+        assert report.broken_links[1].target == "wrong/Deep"
+        assert report.broken_fragments.len() == 3
+        assert report.broken_fragments[0].from == "Home.md"
+        assert report.broken_fragments[0].target == "Home.md"
+        assert report.broken_fragments[0].fragment == "Nope"
+        assert report.broken_fragments[0].kind == "heading"
+        assert report.broken_fragments[1].target == "Target.md"
+        assert report.broken_fragments[1].fragment == "^no-such"
+        assert report.broken_fragments[1].kind == "block"
+        assert report.broken_fragments[2].target == "Target.md"
+        assert report.broken_fragments[2].fragment == "missing-heading"
+        assert report.broken_fragments[2].kind == "heading"
+        assert report.duplicates.len() == 1
+        assert report.duplicates[0].title == "Dup"
+        assert report.duplicates[0].notes.len() == 2
+        assert report.duplicates[0].notes[0] == "other/Dup.md"
+        assert report.duplicates[0].notes[1] == "sub/Dup.md"
+    }
+}
+
+test "no-fragments skips heading and block validation" {
+    provide { std.sys.MemFs } {
+        setup_fixture()?
+        let report = lint_vault("/vault", Options { check_fragments: false })?
+        assert report.broken_links.len() == 2
+        assert report.broken_fragments.len() == 0
+        assert report.duplicates.len() == 1
+        assert !report.ok
+    }
+}
+
+test "a clean vault is ok" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/clean")?
+        std.sys.write_text("/clean/A.md", "# A\n[[B]] [[B#B]]\n")?
+        std.sys.write_text("/clean/B.md", "# B\n[[A]]\n")?
+        let report = lint_vault("/clean", Options {})?
+        assert report.notes == 2
+        assert report.links == 3
+        assert report.broken_links.len() == 0
+        assert report.broken_fragments.len() == 0
+        assert report.duplicates.len() == 0
+        assert report.ok
+    }
+}
+
+test "hidden folders and folders deeper than 12 levels are not scanned" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/depth")?
+        std.sys.write_text("/depth/root.md", "[[MissingRoot]]\n")?
+        let base = "/depth"
+        let i: u64 = 1
+        while i <= 13 {
+            let next = "$base/d"
+            std.sys.Fs.make_dir_all(next)?
+            if i == 12 {
+                std.sys.write_text("$next/Inside.md", "# Inside\n")?
+            } else if i == 13 {
+                std.sys.write_text("$next/Outside.md", "[[HiddenAt13]]\n")?
+            }
+            base = next
+            i += 1
+        }
+        let report = lint_vault("/depth", Options {})?
+        assert report.notes == 2
+        assert report.links == 1
+        assert report.broken_links.len() == 1
+        assert report.broken_links[0].from == "root.md"
+        assert report.broken_links[0].target == "MissingRoot"
+    }
+}
+
+test "list_links resolves targets and keeps sorted deduplicated lines" {
+    provide { std.sys.MemFs } {
+        setup_fixture()?
+        let lines = list_links("/vault")?
+        assert lines.len() == 8
+        let expected: [str; 8] = [
+            "Case.MD -> Home.md",
+            "Home.md -> Home.md",
+            "Home.md -> Target.md",
+            "Home.md -> missing:Missing",
+            "Home.md -> missing:wrong/Deep",
+            "Home.md -> other/Dup.md",
+            "Home.md -> sub/Deep.md",
+            "sub/Deep.md -> Home.md",
+        ]
+        let i: u64 = 0
+        while i < expected.len() {
+            assert lines[i] == expected[i]
+            i += 1
+        }
+    }
+}
+
+test "render_report is deterministic" {
+    provide { std.sys.MemFs } {
+        setup_fixture()?
+        let report = lint_vault("/vault", Options {})?
+        let text = render_report(report)
+        let want = "notes: 6\nlinks: 14\nbroken links: 2\n  Home.md:2 -> Missing\n  Home.md:2 -> wrong/Deep\nbroken fragments: 3\n  Home.md:2 -> Home.md#Nope (heading)\n  Home.md:2 -> Target.md#^no-such (block)\n  Home.md:2 -> Target.md#missing-heading (heading)\nduplicates: 1\n  Dup (2 notes: other/Dup.md, sub/Dup.md)\nskipped: 1\n"
+        assert text == want
+    }
+}
+
+test "render_json round-trips through std.json" {
+    provide { std.sys.MemFs } {
+        setup_fixture()?
+        let report = lint_vault("/vault", Options {})?
+        let json = render_json(report)
+        assert json.ends_with("\n")
+        let decoded: Report = std.json.decode<Report>(json)?
+        assert decoded == report
+        assert json.contains("\"broken_links\"")
+        assert json.contains("\"ok\": false")
+    }
+}

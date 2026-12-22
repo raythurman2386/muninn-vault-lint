@@ -1,0 +1,45 @@
+//! CLI argument parsing and usage tests.
+
+namespace muninn_vault_lint
+
+test "parse_args handles vault path and flags" {
+    let def = parse_args(["vault"])
+    assert def.vault == "vault" && def.have_vault
+    assert !def.json && !def.list_links && def.check_fragments
+    assert def.error.len() == 0
+
+    let opts = parse_args(["--json", "--no-fragments", "vault"])
+    assert opts.vault == "vault" && opts.json && !opts.check_fragments
+
+    let links = parse_args(["--list-links", "vault"])
+    assert links.list_links && links.vault == "vault"
+
+    let help = parse_args(["--help"])
+    assert help.help && !help.have_vault
+    let version = parse_args(["-V"])
+    assert version.version
+}
+
+test "parse_args supports -- and reports usage errors" {
+    let dashed = parse_args(["--", "--vault-name"])
+    assert dashed.vault == "--vault-name" && dashed.have_vault
+    assert dashed.error.len() == 0
+
+    let unknown = parse_args(["--bogus", "vault"])
+    assert unknown.error.contains("--bogus")
+
+    let extra = parse_args(["one", "two"])
+    assert extra.error.contains("too many")
+
+    let missing = parse_args([])
+    assert !missing.have_vault && missing.error.len() == 0
+}
+
+test "usage and version strings are complete" {
+    assert VERSION == "0.1.0"
+    let usage = usage_text()
+    assert usage.contains("muninn-vault-lint")
+    assert usage.contains("--list-links")
+    assert usage.contains("--json")
+    assert usage.contains("Exit codes")
+}

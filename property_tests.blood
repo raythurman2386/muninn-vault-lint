@@ -1,0 +1,53 @@
+//! Property-based tests for pure CLI helpers (`normalise_target`, `line_of`).
+
+namespace muninn_vault_lint
+
+test "normalise_target output invariants on generated input" {
+    verify.property(
+        name: "normalise_target_invariants",
+        seed: 0x6d76_6c69_6e74_0001u64,
+        trials: 160u64,
+        shrink_replays: 128u64,
+    ) { mut t =>
+        let pieces: [str; 15] = [
+            "a", "b", "./", "/", "\\", "#", "md", ".md", ".MD", " ", "\n", "é", "..", "note", "/md",
+        ]
+        let count = t.pick(24u64)
+        let raw = ""
+        for _i in 0..count {
+            let index = t.pick(pieces.len())
+            raw.push(pieces[index])
+        }
+        let out = normalise_target(raw)
+        if out.len() > raw.len() { return false }
+        if out.contains("\\") || out.contains("#") { return false }
+        if out.len() > 0 && out.byte(0) == 47 { return false }
+        if out.starts_with("./") { return false }
+        true
+    }
+}
+
+test "line_of stays monotonic and matches newline count" {
+    verify.property(
+        name: "line_of_monotonic",
+        seed: 0x6d76_6c69_6e74_0002u64,
+        trials: 160u64,
+        shrink_replays: 128u64,
+    ) { mut t =>
+        let text = t.utf8(96u64)
+        let newlines: u64 = 0
+        let i: u64 = 0
+        while i < text.len() {
+            if text.byte(i) == 10 { newlines += 1 }
+            i += 1
+        }
+        if line_of(text, text.len()) != newlines + 1 {
+            return false
+        }
+        let offset = if text.len() == 0 { 0 } else { t.uint_span(0, text.len()) }
+        let line = line_of(text, offset)
+        if line < 1 || line > newlines + 1 { return false }
+        if line_of(text, offset) != line { return false }
+        true
+    }
+}

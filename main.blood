@@ -1,0 +1,194 @@
+//! CLI entry point, argument parsing and deterministic text/JSON rendering.
+
+namespace muninn_vault_lint
+
+pub const VERSION: str = "0.1.0"
+
+/// Parsed command-line options.
+pub struct Cli {
+    pub vault: str = ""
+    pub have_vault: bool = false
+    pub json: bool = false
+    pub list_links: bool = false
+    pub check_fragments: bool = true
+    pub help: bool = false
+    pub version: bool = false
+    pub error: str = ""
+}
+
+/// Usage text shared by `--help` and usage errors.
+pub fn usage_text() -> str {
+    "muninn-vault-lint — lint a Muninn Markdown vault\n\nUsage:\n  muninn-vault-lint [OPTIONS] <vault>\n\nOptions:\n  --list-links     Print sorted, deduplicated `referrer -> target` lines\n  --json           Print the lint report as JSON\n  --no-fragments   Skip heading and block-reference validation\n  -h, --help       Show this help\n  -V, --version    Show the version\n\nChecks: broken wikilinks, missing heading/block fragments, duplicate titles.\nExit codes: 0 clean, 1 lint problems, 2 usage or vault read error.\n"
+}
+
+/// Parse user arguments (the values from `std.os.args()`, without the program name).
+pub fn parse_args(args: Vec<str>) -> Cli {
+    let out = Cli {}
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        if arg == "-h" || arg == "--help" {
+            out.help = true
+        } else if arg == "-V" || arg == "--version" {
+            out.version = true
+        } else if arg == "--json" {
+            out.json = true
+        } else if arg == "--list-links" {
+            out.list_links = true
+        } else if arg == "--no-fragments" {
+            out.check_fragments = false
+        } else if arg == "--" {
+            i += 1
+            while i < args.len() {
+                if out.have_vault {
+                    out.error = "too many vault paths"
+                    return out
+                }
+                out.vault = args[i].clone()
+                out.have_vault = true
+                i += 1
+            }
+            break
+        } else if arg.len() > 0 && arg.byte(0) == 45 {
+            out.error = "unknown option '$arg'"
+            return out
+        } else {
+            if out.have_vault {
+                out.error = "too many vault paths"
+                return out
+            }
+            out.vault = arg
+            out.have_vault = true
+        }
+        i += 1
+    }
+    out
+}
+
+/// Render a human-readable lint report.
+pub fn render_report(report: Report) -> str {
+    let out = ""
+    out.push("notes: ")
+    out.push_u64(report.notes)
+    out.push("\nlinks: ")
+    out.push_u64(report.links)
+    out.push("\nbroken links: ")
+    out.push_u64(report.broken_links.len())
+    out.push("\n")
+    let i: u64 = 0
+    while i < report.broken_links.len() {
+        out.push("  ")
+        out.push(report.broken_links[i].from)
+        out.push(":")
+        out.push_u64(report.broken_links[i].line)
+        out.push(" -> ")
+        out.push(report.broken_links[i].target)
+        out.push("\n")
+        i += 1
+    }
+    out.push("broken fragments: ")
+    out.push_u64(report.broken_fragments.len())
+    out.push("\n")
+    i = 0
+    while i < report.broken_fragments.len() {
+        let item = report.broken_fragments[i].clone()
+        out.push("  ")
+        out.push(item.from)
+        out.push(":")
+        out.push_u64(item.line)
+        out.push(" -> ")
+        out.push(item.target)
+        out.push("#")
+        out.push(item.fragment)
+        out.push(" (")
+        out.push(item.kind)
+        out.push(")\n")
+        i += 1
+    }
+    out.push("duplicates: ")
+    out.push_u64(report.duplicates.len())
+    out.push("\n")
+    i = 0
+    while i < report.duplicates.len() {
+        let group = report.duplicates[i].clone()
+        out.push("  ")
+        out.push(group.title)
+        out.push(" (")
+        out.push_u64(group.notes.len())
+        out.push(" notes: ")
+        let j: u64 = 0
+        while j < group.notes.len() {
+            if j > 0 { out.push(", ") }
+            out.push(group.notes[j])
+            j += 1
+        }
+        out.push(")\n")
+        i += 1
+    }
+    out.push("skipped: ")
+    out.push_u64(report.skipped)
+    out.push("\n")
+    out
+}
+
+/// Render the report as pretty-printed JSON with a trailing newline.
+pub fn render_json(report: Report) -> str {
+    let encoded: str = std.json.encode_pretty<Report>(report)
+    "$encoded\n"
+}
+
+priv fn write_out(text: str) -> bool needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// CLI entry point.
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let cli = parse_args(std.os.args())
+    if cli.help {
+        if write_out(usage_text()) { 0 } else { 1 }
+    } else if cli.version {
+        if write_out("muninn-vault-lint $VERSION\n") { 0 } else { 1 }
+    } else if cli.error.len() > 0 {
+        std.sys.Stdio.eprintln("error: ${cli.error}\n")
+        let _ = write_out(usage_text())
+        2
+    } else if !cli.have_vault {
+        let _ = write_out(usage_text())
+        2
+    } else if cli.json && cli.list_links {
+        std.sys.Stdio.eprintln("error: --json cannot be combined with --list-links")
+        2
+    } else if cli.list_links {
+        let lines = try {
+            list_links(cli.vault)?
+        } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("error: could not read vault '${cli.vault}'")
+                return 2
+            },
+        }
+        let out = ""
+        for line in move lines {
+            out.push(line)
+            out.push("\n")
+        }
+        if write_out(out) { 0 } else { 1 }
+    } else {
+        let report = try {
+            lint_vault(cli.vault, Options { check_fragments: cli.check_fragments })?
+        } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("error: could not read vault '${cli.vault}'")
+                return 2
+            },
+        }
+        let text = if cli.json { render_json(report) } else { render_report(report) }
+        if !write_out(text) { return 1 }
+        if report.ok { 0 } else { 1 }
+    }
+}

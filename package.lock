@@ -1,0 +1,22 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "verify"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.19"
+      commit: "2d107f137191b2c89b36998034017627a48fbf34"
+      hash: "blake3:bb86ae2aaf9c1f2d3bfd1e104877c48ea7acab8fa62a836935cc54aeada63147"
+      path: "pkg/verify"
+      test_only: true
+    }
+    LockedDep {
+      name: "wikilink"
+      url: "https://github.com/raythurman2386/blood-wikilink.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "7552a061049df635d6375929b4043d7b74e76d2c"
+      hash: "blake3:f66b20c8fffdfce58e25327072233ce65cf4d455a5041624a2fdbd4f0498e025"
+    }
+  ]
+}
