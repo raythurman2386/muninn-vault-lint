@@ -308,11 +308,12 @@ pub fn normalise_target(target: str) -> str {
     if hash is .Some(at) {
         value = value[0..at].clone()
     }
-    while value.starts_with("./") {
-        value = value[2..value.len()].clone()
-    }
-    while value.starts_with("/") {
-        value = value[1..value.len()].clone()
+    while value.starts_with("./") || value.starts_with("/") {
+        if value.starts_with("./") {
+            value = value[2..value.len()].clone()
+        } else {
+            value = value[1..value.len()].clone()
+        }
     }
     let end = value.len()
     while end > 1 && value.byte(end - 1) == 47 { end -= 1 }
