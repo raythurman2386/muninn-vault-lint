@@ -1,5 +1,7 @@
 # muninn-vault-lint
 
+[![BloodPkg](https://bloodpkg.org/badge/raythurman2386/muninn-vault-lint.svg)](https://bloodpkg.org/pkg/raythurman2386/muninn-vault-lint/)
+
 A real, read-only linter and link indexer for a [Muninn](https://github.com/raythurman2386/muninn)
 Markdown vault, written in pure [Blood](https://github.com/anomalyco/blood) 0.0.28.
 
