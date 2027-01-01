@@ -1,7 +1,7 @@
 # muninn-vault-lint
 
 A real, read-only linter and link indexer for a [Muninn](https://github.com/raythurman2386/muninn)
-Markdown vault, written in pure [Blood](https://github.com/anomalyco/blood) 0.0.29.
+Markdown vault, written in pure [Blood](https://github.com/anomalyco/blood) 0.0.30.
 
 It uses the [`wikilink`](https://github.com/raythurman2386/blood-wikilink) package for
 Obsidian-style wikilink parsing and mirrors Muninn's vault resolution rules.
@@ -41,7 +41,7 @@ binaries are not published yet; build from source below.
 
 ## Build
 
-Requires Blood `0.0.29` (Linux x86-64/arm64 or macOS arm64) and Clang 16+.
+Requires Blood `0.0.30` (Linux x86-64/arm64 or macOS arm64) and Clang 16+.
 
 `package.blood` depends on the published `wikilink` package at tag `v0.1.0`:
 
